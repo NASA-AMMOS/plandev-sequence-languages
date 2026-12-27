@@ -1,28 +1,13 @@
 import { syntaxTree } from '@codemirror/language';
 import type { Extension } from '@codemirror/state';
-import type { EditorView, Tooltip } from '@codemirror/view';
-import type { SyntaxNode } from '@lezer/common';
+import type { Tooltip } from '@codemirror/view';
 import type { CommandDictionary, FswCommand, HwCommand } from '@nasa-jpl/plandev-ampcs';
 import { PhoenixContext, PhoenixResources } from 'interfaces/phoenix.js';
 import { buildAmpcsArgumentTooltip, buildAmpcsCommandTooltip } from '../../utils/editor-utils.js';
 import { isFswCommandArgumentRepeat } from '../../utils/sequence-utils.js';
-import { getTokenPositionInLine } from '../../utils/tree-utils.js';
+import { getNearestAncestorNodeOfType, getTokenPositionInLine } from '../../utils/tree-utils.js';
 import { SeqNCommandInfoMapper } from './seq-n-tree-utils.js';
 import { SEQN_NODES } from './seqn-grammar-constants.js';
-
-/**
- * Searches up through a node's ancestors to find a node by the given name.
- */
-function getParentNodeByName(view: EditorView, pos: number, name: string): SyntaxNode | undefined {
-  let node: SyntaxNode | undefined = syntaxTree(view.state).resolveInner(pos, -1);
-
-  // TODO - replace with getAncestorNode
-  while (node && node.name !== name) {
-    node = node.parent?.node;
-  }
-
-  return node;
-}
 
 /**
  * Tooltip function that returns a Code Mirror extension function.
@@ -35,7 +20,9 @@ export function seqnTooltip(
   mapper: SeqNCommandInfoMapper,
 ): Extension {
   return resources.hoverTooltip((view, pos, side): Tooltip | null => {
-    const { from, to } = getTokenPositionInLine(view, pos);
+    const node = syntaxTree(view.state).resolveInner(pos, side);
+    const argsNode = getNearestAncestorNodeOfType(node, [SEQN_NODES.ARGS]);
+    const { from, to } = argsNode && node.name === SEQN_NODES.STRING ? node : getTokenPositionInLine(view, pos);
 
     // First handle the case where the token is out of bounds.
     if ((from === pos && side < 0) || (to === pos && side > 0)) {
@@ -55,8 +42,6 @@ export function seqnTooltip(
     }
 
     // Check to see if we are hovering over command arguments.
-    const argsNode = getParentNodeByName(view, pos, 'Args');
-
     if (argsNode) {
       const stem = argsNode.parent?.getChild('Stem');
 
